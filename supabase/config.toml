@@ -1,0 +1,6 @@
+project_id = "che-dici"
+
+[functions.gino]
+# La fonction vérifie elle-même le jeton (auth.getUser) et la liste des e-mails autorisés.
+verify_jwt = false
+import_map = "./functions/gino/deno.json"
