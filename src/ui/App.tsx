@@ -12,7 +12,7 @@ import { Duo, Stage, Thumb } from './art';
 import { Chat, newGame, stars, type Game } from './Chat';
 import { Dice } from './Dice';
 import { Lesson } from './Lesson';
-import { Bubble, Top } from './parts';
+import { Bubble, MicTest, Top } from './parts';
 
 type View = { v: 'home' | 'dice' | 'chat' | 'review' | 'book' | 'settings' } | { v: 'lesson'; unit: string; n: number } | { v: 'end'; game: Game };
 interface Prefs { troll: Troll; voice: boolean; fr: boolean; hands: boolean }
@@ -158,6 +158,7 @@ const Settings = ({ c, session, saved, restore }: { c: Ctx; session: Session | n
     <h2>Niveau de troll</h2><div className="opts" role="radiogroup" aria-label="Niveau de troll">{TROLL.map((t, i) => <button key={t} role="radio" aria-checked={c.prefs.troll === i} className={c.prefs.troll === i ? 'picked' : ''} onClick={() => c.setPrefs({ ...c.prefs, troll: i as Troll })}>{t}<small>{['Il râle, sans te traiter de tout.', "Le Gino d'origine.", 'Tu l\'auras voulu.'][i]}</small></button>)}</div>
     <h2>Affichage et son</h2><label><input type="checkbox" checked={c.prefs.voice} onChange={e => c.setPrefs({ ...c.prefs, voice: e.target.checked })} /> Lara et Gino parlent à voix haute</label>
     {canListen && <label><input type="checkbox" checked={c.prefs.hands} onChange={e => c.setPrefs({ ...c.prefs, hands: e.target.checked })} /> Le micro s'ouvre tout seul quand c'est à toi</label>}
+    {canListen && <MicTest />}
     <label><input type="checkbox" checked={c.prefs.fr} onChange={e => c.setPrefs({ ...c.prefs, fr: e.target.checked })} /> Traduction toujours visible pendant les missions</label>
     <h2>Compte</h2>{!configured ? <p>Cette version n'est pas reliée à un serveur. Ta progression reste sur cet appareil.</p>
       : session ? <><p>Connexion : {session.user.email}. {saved === 'ko' ? 'La progression ne se synchronise pas, on réessaiera.' : saved ? 'Progression synchronisée.' : 'Synchronisation…'}</p><button className="alt" onClick={() => signOut()}>Me déconnecter</button></>
