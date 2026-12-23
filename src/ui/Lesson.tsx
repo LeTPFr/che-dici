@@ -5,9 +5,9 @@ import { GRUDGING, LARA_HELP, LARA_OK, roast, type Roast } from '../lib/roast';
 import { canListen, canSpeak } from '../lib/speech';
 import { judge, norm, phon, pick, shuffle, type Verdict } from '../lib/text';
 import type { Ctx } from './App';
-import { Answer, Bubble, Patience, Top } from './parts';
+import { Answer, Bubble, Patience, Repeat, Top } from './parts';
 
-interface Result { verdict: Verdict; said: string; answer: string; note: string; gino?: Roast; lara: Roast }
+interface Result { verdict: Verdict; said: string; answer: string; note: string; gino?: Roast; lara: Roast; target: Item }
 
 const Listen = ({ c, item, slow }: { c: Ctx; item: Item; slow?: boolean }) =>
   canSpeak ? <button className="alt" onClick={() => c.voice([{ text: item.it, lang: 'it', who: 'lara' }], slow ? 0.6 : undefined, true)}>{slow ? 'Lentement' : 'Écouter'}</button> : null;
@@ -47,7 +47,7 @@ export const Lesson = ({ c, unit, n }: { c: Ctx; unit: Unit; n: number }) => {
     const gino = good ? (streakNow % 3 === 0 ? pick(GRUDGING) : undefined) : custom ?? roast(said, target, c.prefs.troll);
     const lara = pick(good ? LARA_OK : LARA_HELP);
     setRun(streakNow);
-    setRes({ verdict, said, answer: target.it, note, gino: pat > 0 ? gino : undefined, lara });
+    setRes({ verdict, said, answer: target.it, note, gino: pat > 0 ? gino : undefined, lara, target: { alt: [], ...target } });
     if (good) { if (streakNow % 3 === 0 && pat > 0) setPat(Math.min(5, pat + 1)); }
     else {
       setErrs(errs + 1); setPat(Math.max(0, pat - 1));
@@ -55,6 +55,7 @@ export const Lesson = ({ c, unit, n }: { c: Ctx; unit: Unit; n: number }) => {
       // Au mur de la honte : seulement ce qui a vraiment été dit ou écrit.
       if (ex.kind !== 'trap') c.miss(ex.kind === 'type' || ex.kind === 'speak' ? said : '', target, gino?.fr ?? '');
     }
+    if (!good && target.it && canListen) return; // Repeat enchaîne la vanne, puis fait répéter.
     if (gino && pat > 0) c.voice([{ text: gino.it, lang: 'it', who: 'gino' }, { text: gino.fr, lang: 'fr', who: 'gino' }]);
     else c.voice([{ text: target.it, lang: 'it', who: 'lara' }]);
   };
@@ -86,8 +87,8 @@ export const Lesson = ({ c, unit, n }: { c: Ctx; unit: Unit; n: number }) => {
   switch (ex.kind) {
     case 'meet':
       body = <><div className="card"><h2 lang="it">{ex.item.it}</h2><p>{ex.item.fr}</p><p>Ça se dit à peu près « {phon(ex.item.it)} »</p></div>
-        <p className="sm">Répète à voix haute avant de continuer.</p>
-        <div className="row"><Listen c={c} item={ex.item} /><Listen c={c} item={ex.item} slow /><button className="go" onClick={next}>Suivant</button></div></>;
+        {canListen ? <><Repeat key={i} c={c} item={ex.item} onDone={next} /><button className="quiet" onClick={next}>Suivant</button></>
+          : <><p className="sm">Répète à voix haute avant de continuer.</p><div className="row"><Listen c={c} item={ex.item} /><Listen c={c} item={ex.item} slow /><button className="go" onClick={next}>Suivant</button></div></>}</>;
       break;
     case 'choose': {
       const right = ex.item[ex.dir];
@@ -105,7 +106,7 @@ export const Lesson = ({ c, unit, n }: { c: Ctx; unit: Unit; n: number }) => {
       break;
     case 'type': case 'speak':
       body = <><p>{ex.kind === 'speak' && !typed ? 'Dis-le en italien, à voix haute :' : 'En italien, ça donne quoi ?'}</p><h2 className="ask">{ex.item.fr}</h2>
-        {!reveal && <><Answer key={i} target={ex.item} onAnswer={s => finish(judge(s, ex.item), s, ex.item, judge(s, ex.item) === 'close' ? 'Compris, mais la version exacte est ci-dessous.' : '')} />
+        {!reveal && <><Answer key={i} c={c} target={ex.item} ask={ex.kind === 'speak' ? [{ text: `Comment on dit : ${ex.item.fr}`, lang: 'fr', who: 'lara' }] : undefined} onAnswer={s => finish(judge(s, ex.item), s, ex.item, judge(s, ex.item) === 'close' ? 'Compris, mais la version exacte est ci-dessous.' : '')} />
           <button className="quiet" onClick={() => finish('wrong', '', ex.item)}>Je ne sais pas</button></>}</>;
       break;
     case 'fill': {
@@ -134,6 +135,8 @@ export const Lesson = ({ c, unit, n }: { c: Ctx; unit: Unit; n: number }) => {
         {res.verdict === 'wrong' && res.said && ex.kind !== 'choose' && ex.kind !== 'fill' && <p className="sm">Compris : « {res.said} »</p>}
         {res.gino && <Bubble who="gino" mood={res.verdict === 'wrong' ? Math.min(pat, 3) : 5} line={res.gino} />}
         {(!res.gino || res.verdict === 'wrong') && <Bubble who="lara" line={res.lara} />}
+        {res.verdict === 'wrong' && res.answer && canListen && <Repeat key={i} c={c} item={res.target} onDone={next}
+          intro={res.gino ? [{ text: res.gino.it, lang: 'it', who: 'gino' }, { text: res.gino.fr, lang: 'fr', who: 'gino' }] : []} />}
         <button className="go wide" autoFocus onClick={next}>Continuer</button></section>}
     </main></>;
 };

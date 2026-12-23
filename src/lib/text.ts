@@ -62,3 +62,9 @@ export const pick = <T,>(xs: T[], rnd: () => number = Math.random): T => xs[Math
 
 /** Espaces insécables dans les guillemets et devant la ponctuation double. */
 export const typo = (s: string) => s.replace(/« /g, '«\u00a0').replace(/ ([»?!:;])/g, '\u00a0$1');
+
+const NUM = ['zero', 'uno', 'due', 'tre', 'quattro', 'cinque', 'sei', 'sette', 'otto', 'nove', 'dieci', 'undici', 'dodici', 'tredici', 'quattordici', 'quindici', 'sedici', 'diciassette', 'diciotto', 'diciannove', 'venti'];
+const TENS: Record<string, string> = { 30: 'trenta', 40: 'quaranta', 50: 'cinquanta', 60: 'sessanta', 70: 'settanta', 80: 'ottanta', 90: 'novanta', 100: 'cento' };
+/** Le micro écrit « le 8:00 » ou « 10 € » : on remet les nombres en lettres. */
+export const spell = (s: string) => s.replace(/:00\b/g, '').replace(/€/g, ' euro ')
+  .replace(/\d+/g, d => NUM[+d] ?? TENS[d] ?? d).replace(/\s+/g, ' ').trim();

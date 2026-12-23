@@ -67,7 +67,7 @@ export const Dice = ({ c }: { c: Ctx }) => {
   return <><Top title={`Come si dice? ${i + 1}/${words.length}`} onBack={c.home}><span>{score} pt{score > 1 ? 's' : ''}</span></Top>
     <div className="bar timer"><i style={{ width: `${(left / SECONDS) * 100}%` }} /></div>
     <main className="wrap ex"><div className="card"><p>Comment on dit</p><h2>{word.fr}</h2><p>en italien ?</p></div>
-      {!res ? <Answer key={i} target={word} onAnswer={answer} onListening={setHold} />
+      {!res ? <Answer key={i} c={c} ask={[{ text: `${word.fr.replace(/\(.*?\)/g, '')}, en italien ?`, lang: 'fr', who: 'gino' }]} target={word} onAnswer={answer} onListening={setHold} />
         : <section className="result" aria-live="polite">
           {res.said && <p className="sm">{res.ok ? 'Bien reçu' : 'Gino a entendu'} : « {res.said} »</p>}
           {!res.ok && <p className="fix"><b lang="it">{word.it}</b></p>}

@@ -4,7 +4,7 @@ import { SCENES } from '../supabase/functions/_shared/scenes';
 import { LESSONS, makeLesson } from '../src/lib/lesson';
 import { addShame, day, due, fresh, grade, learn, merge, parse, streak, xp } from '../src/lib/progress';
 import { nickname, roast } from '../src/lib/roast';
-import { judge, norm, phon, shuffle } from '../src/lib/text';
+import { judge, norm, phon, shuffle, spell } from '../src/lib/text';
 
 const burro = { it: 'il burro', fr: 'le beurre' };
 
@@ -12,6 +12,10 @@ describe('juger une réponse', () => {
   it('accepte sans accents ni ponctuation', () => {
     expect(judge('quant e', { it: "Quant'è?", fr: '' })).toBe('ok');
     expect(judge('il burro', burro)).toBe('ok');
+  });
+  it('comprend les nombres écrits en chiffres par le micro', () => {
+    expect(judge(spell('sono le 8:00'), { it: 'Sono le otto.', fr: '' })).toBe('ok');
+    expect(judge(spell('costa 10 €'), { it: 'Costa dieci euro.', fr: '' })).toBe('ok');
   });
   it('signale un article manquant', () => expect(judge('burro', burro)).toBe('close'));
   it('refuse le français italianisé, même proche', () => {

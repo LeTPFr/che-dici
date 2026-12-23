@@ -46,6 +46,8 @@ export const Chat = ({ c }: { c: Ctx }) => {
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [g.log.length, busy, tip]);
   const retorts = UNITS.filter(u => c.p.retorts.includes(u.id)).map(u => u.retort);
 
+  // Ce qui vient d'être dit : lu à voix haute, puis le micro s'ouvre.
+  const fresh = g.log.slice(g.log.findLastIndex(l => l.who === 'me') + 1);
   const speak = (ls: Line[]) => c.voice(ls.map(l => ({ text: l.text, lang: l.lang, who: l.who })));
   const send = async (said: string) => {
     c.hush(); setPanel(''); setTip('');
@@ -54,7 +56,7 @@ export const Chat = ({ c }: { c: Ctx }) => {
     if (comeback) {
       const ls: Line[] = [{ who: 'gino', text: 'Ma... come ti permetti?!', lang: 'it', fr: 'Mais... comment oses-tu ?!' }, { who: 'lara', text: 'Ahahah! Uno a zero!', lang: 'it', fr: `Un à zéro ! Il boude, profites-en. Où en était-on ? ${s.goals.find(x => !g.goals.includes(x.id))?.label ?? ''}.` }];
       c.setGame({ ...g, used: [...g.used, comeback.it], mute: true, pat: 5, log: [...g.log, { ...me, ok: true }, ...ls] });
-      return speak(ls);
+      return;
     }
     const asked: Game = { ...g, log: [...g.log, me] };
     c.setGame(asked); setBusy(true);
@@ -82,7 +84,7 @@ export const Chat = ({ c }: { c: Ctx }) => {
       errs: fix ? [...g.errs, { ...fix, said }] : g.errs, insults: r.insult ? [...g.insults, r.insult] : g.insults,
       log: [...g.log, { ...me, ok: r.verdict === 'ok', fix: fix ? { it: fix.it, why: fix.why } : undefined }, ...ls],
     });
-    if (alive.current) { setBusy(false); speak(ls); }
+    if (alive.current) { setBusy(false); if (win || pat <= 0) speak(ls); }
   };
   // Page rechargée pendant une réponse : la dernière réplique est à rejouer.
   const stuck = !busy && !g.end && g.log.at(-1)?.who === 'me';
@@ -110,6 +112,6 @@ export const Chat = ({ c }: { c: Ctx }) => {
     {panel === 'lara' && <div className="help"><p><b>{g.jokers} joker{g.jokers > 1 ? 's' : ''} Lara</b></p><div className="row"><button className="dark" disabled={!g.jokers} onClick={() => joker('hint')}>Souffle-moi</button><button className="dark" disabled={!g.jokers || g.mute} onClick={() => joker('mute')}>Fais taire Gino</button></div></div>}
     {panel === 'retort' && <div className="help"><b>Dis en italien :</b>{retorts.length ? <ul>{retorts.filter(r => !g.used.includes(r.it)).map(r => <li key={r.it}>{r.fr}</li>)}</ul> : <p>Tu n'as pas encore de repartie. Termine un « Piège de Gino » pour en gagner une.</p>}</div>}
     {!g.end && <div className="foot"><div className="row"><button className="alt" aria-expanded={panel === 'lara'} onClick={() => setPanel(panel === 'lara' ? '' : 'lara')}>Joker Lara ({g.jokers})</button><button className="alt" aria-expanded={panel === 'retort'} onClick={() => setPanel(panel === 'retort' ? '' : 'retort')}>Répliquer</button></div>
-      <Answer onAnswer={send} disabled={busy || stuck} placeholder="Réponds en italien" focus={false} /></div>}
+      <Answer c={c} ask={busy ? undefined : fresh.map(l => ({ text: l.text, lang: l.lang, who: l.who as 'lara' | 'gino' }))} askKey={busy ? -1 : g.log.length} onAnswer={send} disabled={busy || stuck} placeholder="Réponds en italien" focus={false} /></div>}
   </div>;
 };

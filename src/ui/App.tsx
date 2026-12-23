@@ -6,7 +6,7 @@ import { configured, onSession, signIn, signOut, sync } from '../lib/cloud';
 import { LESSONS } from '../lib/lesson';
 import { addInsults, addShame, due, earn, fresh, grade, learn, merge, parse, streak, xp, type Progress } from '../lib/progress';
 import { nickname, TROLL, type Troll } from '../lib/roast';
-import { hush, say, type Say } from '../lib/speech';
+import { canListen, hush, say, type Say } from '../lib/speech';
 import { typo } from '../lib/text';
 import { Duo, Stage, Thumb } from './art';
 import { Chat, newGame, stars, type Game } from './Chat';
@@ -15,13 +15,13 @@ import { Lesson } from './Lesson';
 import { Bubble, Top } from './parts';
 
 type View = { v: 'home' | 'dice' | 'chat' | 'review' | 'book' | 'settings' } | { v: 'lesson'; unit: string; n: number } | { v: 'end'; game: Game };
-interface Prefs { troll: Troll; voice: boolean; fr: boolean }
+interface Prefs { troll: Troll; voice: boolean; fr: boolean; hands: boolean }
 type Target = { it: string; alt?: string[]; fr: string; why?: string };
 export interface Ctx {
   p: Progress; prefs: Prefs; setPrefs: (p: Prefs) => void; ai: boolean; level: 0 | 1 | 2;
   game: Game | null; setGame: (g: Game | null) => void;
   open: (v: View) => void; home: () => void; toast: (s: string) => void; hush: () => void;
-  voice: (lines: Say[], rate?: number, force?: boolean) => void;
+  voice: (lines: Say[], rate?: number, force?: boolean) => Promise<boolean>;
   miss: (said: string, target: Target, roast: string, card?: boolean) => void;
   finishLesson: (u: Unit, n: number, stars: number) => void; finishDice: (score: number) => void; finishScene: () => void;
 }
@@ -33,7 +33,7 @@ const write = (k: string, x: unknown) => { try { localStorage.setItem(`chedici.$
 
 export const App = () => {
   const [p, setP] = useState<Progress>(() => read('progress', fresh(), parse));
-  const [prefs, setPrefs] = useState<Prefs>(() => ({ troll: 1, voice: true, fr: true, ...read<Partial<Prefs>>('prefs', {}) }));
+  const [prefs, setPrefs] = useState<Prefs>(() => ({ troll: 1, voice: true, fr: true, hands: true, ...read<Partial<Prefs>>('prefs', {}) }));
   const [game, setGame] = useState<Game | null>(() => read('game', null));
   const [view, setView] = useState<View>({ v: 'home' }), [msg, setMsg] = useState('');
   const [session, setSession] = useState<Session | null>(null), [saved, setSaved] = useState<'' | 'ok' | 'ko'>('');
@@ -64,7 +64,7 @@ export const App = () => {
 
   const c: Ctx = useMemo(() => ({
     p, prefs, setPrefs, ai: !!uid, level: done < 9 ? 0 : done < 24 ? 1 : 2, game, setGame, open, home, toast: setMsg, hush,
-    voice: (lines, rate, force) => { if (prefs.voice || force) say(lines, rate); },
+    voice: (lines, rate, force) => (prefs.voice || force ? say(lines, rate) : Promise.resolve(true)),
     miss: (said, target, roast, card = true) => update(q => addShame(card && target.it ? learn(q, [{ it: target.it, alt: target.alt, fr: target.fr }], true) : q, { said, it: target.it, fr: target.fr, roast })),
     finishLesson: (u, n, st) => update(q => {
       const k = `${u.id}:${n}`, items = n === 0 ? u.words : n === 1 ? u.phrases : [u.retort];
@@ -105,7 +105,6 @@ const Home = ({ c }: { c: Ctx }) => {
   };
   const begin = (id: string) => {
     const g = newGame(SCENES.find(s => s.id === id)!); c.setGame(g); c.open({ v: 'chat' });
-    c.voice(g.log.map(l => ({ text: l.text, lang: l.lang, who: l.who as 'lara' | 'gino' })));
   };
   return <><div className="hero"><div><h1>Che dici?</h1><p>L'italien pour se débrouiller, avec Lara qui t'aide et Gino qui t'insulte.</p><Duo /></div></div>
     <div className="stats"><div><span><b>{days}</b>jour{days > 1 ? 's' : ''} de suite</span><span><b>{xp(p)}</b>points</span><span><b>{p.insults.length}</b>insulte{p.insults.length > 1 ? 's' : ''} encaissée{p.insults.length > 1 ? 's' : ''}</span></div></div>
@@ -158,6 +157,7 @@ const Settings = ({ c, session, saved, restore }: { c: Ctx; session: Session | n
   return <><Top title="Réglages" onBack={c.home} /><main className="wrap set">
     <h2>Niveau de troll</h2><div className="opts" role="radiogroup" aria-label="Niveau de troll">{TROLL.map((t, i) => <button key={t} role="radio" aria-checked={c.prefs.troll === i} className={c.prefs.troll === i ? 'picked' : ''} onClick={() => c.setPrefs({ ...c.prefs, troll: i as Troll })}>{t}<small>{['Il râle, sans te traiter de tout.', "Le Gino d'origine.", 'Tu l\'auras voulu.'][i]}</small></button>)}</div>
     <h2>Affichage et son</h2><label><input type="checkbox" checked={c.prefs.voice} onChange={e => c.setPrefs({ ...c.prefs, voice: e.target.checked })} /> Lara et Gino parlent à voix haute</label>
+    {canListen && <label><input type="checkbox" checked={c.prefs.hands} onChange={e => c.setPrefs({ ...c.prefs, hands: e.target.checked })} /> Le micro s'ouvre tout seul quand c'est à toi</label>}
     <label><input type="checkbox" checked={c.prefs.fr} onChange={e => c.setPrefs({ ...c.prefs, fr: e.target.checked })} /> Traduction toujours visible pendant les missions</label>
     <h2>Compte</h2>{!configured ? <p>Cette version n'est pas reliée à un serveur. Ta progression reste sur cet appareil.</p>
       : session ? <><p>Connexion : {session.user.email}. {saved === 'ko' ? 'La progression ne se synchronise pas, on réessaiera.' : saved ? 'Progression synchronisée.' : 'Synchronisation…'}</p><button className="alt" onClick={() => signOut()}>Me déconnecter</button></>
