@@ -1,6 +1,6 @@
 // Partagé entre le site (mode scénario) et la fonction serveur (mode Claude).
 export type Who = 'lara' | 'gino';
-export interface Line { who: Who; text: string; lang: 'it' | 'fr'; fr: string }
+export interface Line { who: Who; text: string; lang: 'it' | 'fr'; fr: string; say?: string }
 export interface Goal { id: string; label: string; it: string; fr: string; key: RegExp; next: Line }
 export interface Scene { id: string; title: string; desc: string; place: 'bar' | 'taxi' | 'resto' | 'hotel' | 'farmacia' | 'treno'; ctx: string; open: Line[]; goals: Goal[] }
 

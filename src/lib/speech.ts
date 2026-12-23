@@ -1,4 +1,6 @@
+import voices from '../content/voices.json';
 import { judge, spell } from './text';
+import { voiceId } from './voiceId';
 
 type Rec = {
   lang: string; interimResults: boolean; maxAlternatives: number; start(): void; stop(): void; abort(): void;
@@ -19,26 +21,47 @@ const voiceFor = (lang: string, who: Say['who']) => {
   const named = vs.find(v => (who === 'gino' ? /luca|diego|cosimo|thomas|paul|henri|male\b/i : /alice|elsa|federica|isabella|amelie|audrey|denise|female/i).test(v.name));
   return named ?? (who === 'gino' ? vs.at(-1) : vs[0]) ?? null;
 };
-let turn = 0;
-/** Rend true quand tout a été dit, false si on a été coupé. */
-export const say = (lines: Say[], rate = 0.92): Promise<boolean> => new Promise(done => {
-  const todo = lines.filter(l => l.text), id = ++turn;
-  if (!synth || !todo.length) return done(true);
-  synth.cancel();
-  const end = () => done(id === turn);
-  // Chrome oublie parfois de signaler la fin : on n'attend pas indéfiniment.
-  setTimeout(end, 2500 + (todo.reduce((n, l) => n + l.text.length, 0) * 110) / rate);
-  todo.forEach((l, i) => {
-    const u = new SpeechSynthesisUtterance(l.text.replace(/[«»]/g, ''));
-    u.lang = l.lang === 'it' ? 'it-IT' : 'fr-FR';
-    u.voice = voiceFor(l.lang, l.who);
-    u.pitch = l.who === 'gino' ? 0.6 : 1.15;
-    u.rate = l.who === 'gino' ? rate * 1.12 : rate;
-    if (i === todo.length - 1) { u.onend = end; u.onerror = end; }
-    synth.speak(u);
-  });
+// Répliques enregistrées (tools/voix.py). La voix du navigateur ne sert qu'à ce que Claude improvise.
+// À augmenter après un réenregistrement sous les mêmes noms, sinon les navigateurs gardent l'ancienne prise.
+const TAKE = 1;
+const recorded = new Set<string>(voices);
+const player = typeof Audio === 'undefined' ? null : new Audio();
+const play = (l: Say, rate: number) => new Promise<void>(done => {
+  const url = `${import.meta.env.BASE_URL}voix/${voiceId(l)}.mp3?${TAKE}`;
+  fetch(url).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); }).then(b => {
+    if (!player) return done();
+    const src = URL.createObjectURL(b), end = () => { URL.revokeObjectURL(src); done(); };
+    player.onended = player.onerror = player.onpause = end;
+    player.src = src; player.playbackRate = rate;
+    return player.play().catch(end);
+  }).catch(() => synthesize(l, rate).then(done));
 });
-export const hush = () => { turn++; synth?.cancel(); };
+const synthesize = (l: Say, rate: number) => new Promise<void>(done => {
+  if (!synth) return done();
+  const u = new SpeechSynthesisUtterance(l.text.replace(/[«»]/g, ''));
+  u.lang = l.lang === 'it' ? 'it-IT' : 'fr-FR';
+  u.voice = voiceFor(l.lang, l.who);
+  u.pitch = l.who === 'gino' ? 0.8 : 1.05;
+  u.rate = rate * 0.95;
+  u.onend = u.onerror = () => done();
+  // Chrome oublie parfois de signaler la fin : on n'attend pas indéfiniment.
+  setTimeout(done, 2500 + (l.text.length * 110) / rate);
+  synth.speak(u);
+});
+
+let turn = 0;
+export const hush = () => { turn++; synth?.cancel(); player?.pause(); };
+/** Rend true quand tout a été dit, false si on a été coupé. */
+export const say = async (lines: Say[], rate = 1): Promise<boolean> => {
+  hush();
+  const id = turn;
+  for (const l of lines) {
+    if (!l.text) continue;
+    await (recorded.has(voiceId(l)) ? play(l, rate) : synthesize(l, rate));
+    if (id !== turn) return false;
+  }
+  return true;
+};
 synth?.getVoices(); // Chrome charge la liste des voix à la première demande.
 
 let current: Rec | null = null;

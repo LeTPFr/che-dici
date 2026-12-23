@@ -4,12 +4,13 @@ import { UNITS } from '../content/units';
 import { askGino, GinoError, type TurnReply } from '../lib/cloud';
 import { roast } from '../lib/roast';
 import type { Insult } from '../lib/progress';
+import { SCENE_LINES } from '../lib/lines';
 import { judge, norm, typo } from '../lib/text';
 import type { Ctx } from './App';
 import { Stage } from './art';
 import { Answer, Patience, Top } from './parts';
 
-export interface Entry { who: 'me' | 'lara' | 'gino'; text: string; lang: 'it' | 'fr'; fr: string; ok?: boolean; fix?: { it: string; why: string }; open?: boolean }
+export interface Entry { who: 'me' | 'lara' | 'gino'; text: string; lang: 'it' | 'fr'; fr: string; say?: string; ok?: boolean; fix?: { it: string; why: string }; open?: boolean }
 export interface Game {
   scene: string; pat: number; goals: string[]; jokers: number; mute: boolean; log: Entry[]; used: string[];
   errs: { it: string; fr: string; why: string; said: string }[]; insults: Insult[]; end: boolean; win: boolean;
@@ -25,8 +26,8 @@ export const scripted = (s: Scene, g: Game, said: string, troll: 0 | 1 | 2): Tur
   for (const x of left) { if (x.key.test(n)) hit.push(x); else if (hit.length) break; }
   if (!hit.length) {
     const x = left[0], r = roast(said, x, troll);
-    const lines: Line[] = g.mute ? [] : [{ who: 'gino', text: r.fr, lang: 'fr', fr: '' }];
-    return { lines: [...lines, { who: 'lara', text: 'Riproviamo!', lang: 'it', fr: `On réessaie ! Objectif : ${x.label.toLowerCase()}.` }], verdict: 'faux', fix: { it: x.it, fr: x.fr, why: x.fr }, goals: [], insult: g.mute ? null : { it: r.it, fr: r.fr } };
+    const lines: Line[] = g.mute ? [] : [{ who: 'gino', text: r.fr, lang: 'fr', fr: '', say: r.say }];
+    return { lines: [...lines, { ...SCENE_LINES.retry, fr: `On réessaie ! Objectif : ${x.label.toLowerCase()}.` }], verdict: 'faux', fix: { it: x.it, fr: x.fr, why: x.fr }, goals: [], insult: g.mute ? null : { it: r.it, fr: r.fr } };
   }
   const rest = left.filter(x => !hit.includes(x)), last = hit.at(-1)!;
   return { lines: [rest.length ? cue(rest[0]) : last.next], verdict: 'ok', fix: null, goals: hit.map(x => x.id), insult: null };
@@ -48,13 +49,13 @@ export const Chat = ({ c }: { c: Ctx }) => {
 
   // Ce qui vient d'être dit : lu à voix haute, puis le micro s'ouvre.
   const fresh = g.log.slice(g.log.findLastIndex(l => l.who === 'me') + 1);
-  const speak = (ls: Line[]) => c.voice(ls.map(l => ({ text: l.text, lang: l.lang, who: l.who })));
+  const speak = (ls: Line[]) => c.voice(ls.map(l => ({ text: l.say ?? l.text, lang: l.lang, who: l.who })));
   const send = async (said: string) => {
     c.hush(); setPanel(''); setTip('');
     const me: Entry = { who: 'me', text: said, lang: 'it', fr: '' };
     const comeback = retorts.find(r => !g.used.includes(r.it) && judge(said, r) !== 'wrong');
     if (comeback) {
-      const ls: Line[] = [{ who: 'gino', text: 'Ma... come ti permetti?!', lang: 'it', fr: 'Mais... comment oses-tu ?!' }, { who: 'lara', text: 'Ahahah! Uno a zero!', lang: 'it', fr: `Un à zéro ! Il boude, profites-en. Où en était-on ? ${s.goals.find(x => !g.goals.includes(x.id))?.label ?? ''}.` }];
+      const ls: Line[] = [SCENE_LINES.shocked, { ...SCENE_LINES.point, fr: `Un à zéro ! Il boude, profites-en. Où en était-on ? ${s.goals.find(x => !g.goals.includes(x.id))?.label ?? ''}.` }];
       c.setGame({ ...g, used: [...g.used, comeback.it], mute: true, pat: 5, log: [...g.log, { ...me, ok: true }, ...ls] });
       return;
     }
@@ -76,7 +77,7 @@ export const Chat = ({ c }: { c: Ctx }) => {
     const goals = wrong ? g.goals : [...new Set([...g.goals, ...r.goals.filter(id => s.goals.some(x => x.id === id))])];
     let pat = wrong ? g.pat - 1 : r.verdict === 'ok' ? Math.min(5, g.pat + 1) : g.pat;
     const win = goals.length === s.goals.length;
-    if (pat <= 0 && !win) { pat = 0; ls = [...ls, { who: 'gino', text: 'Basta! Fuori dai coglioni!', lang: 'it', fr: 'Ça suffit ! Casse-toi, tu me gonfles !' }]; }
+    if (pat <= 0 && !win) { pat = 0; ls = [...ls, SCENE_LINES.out]; }
     const fix = r.fix && r.verdict !== 'ok' ? r.fix : null;
     if (fix) c.miss(said, fix, ls.find(l => l.who === 'gino')?.text ?? '', false);
     c.setGame({
@@ -103,7 +104,7 @@ export const Chat = ({ c }: { c: Ctx }) => {
     <div className="log" ref={log} aria-live="polite">{g.log.map((l, i) => l.who === 'me'
       ? <div key={i} className="me"><div className="b"><p lang="it">{l.text}</p></div>{l.fix ? <p className="fix"><b lang="it">Plutôt : {l.fix.it}</b><br />{l.fix.why}</p> : l.ok ? <p className="fix good"><b>Bien dit</b></p> : null}</div>
       : <div key={i} className={l.who}><p className="who">{l.who === 'lara' ? 'Lara' : 'Gino'}</p><div className="b"><p lang={l.lang}>{l.lang === 'fr' ? typo(l.text) : l.text}</p>{l.fr && (c.prefs.fr || l.open) && <p className="sm">{l.fr}</p>}</div>
-        <div><button className="quiet" onClick={() => c.voice([{ text: l.text, lang: l.lang, who: l.who as 'lara' | 'gino' }], undefined, true)}>Écouter</button>
+        <div><button className="quiet" onClick={() => c.voice([{ text: l.say ?? l.text, lang: l.lang, who: l.who as 'lara' | 'gino' }], undefined, true)}>Écouter</button>
           {l.fr && !c.prefs.fr && !l.open && <button className="quiet" onClick={() => c.setGame({ ...g, log: g.log.map((y, k) => k === i ? { ...y, open: true } : y) })}>Traduire</button>}</div></div>)}
       {busy && <div><p className="sm">Gino cherche une saloperie à dire…</p></div>}
       {stuck && <div><button className="go" onClick={() => c.setGame({ ...g, log: g.log.slice(0, -1) })}>Reprendre ma réplique</button></div>}
@@ -112,6 +113,6 @@ export const Chat = ({ c }: { c: Ctx }) => {
     {panel === 'lara' && <div className="help"><p><b>{g.jokers} joker{g.jokers > 1 ? 's' : ''} Lara</b></p><div className="row"><button className="dark" disabled={!g.jokers} onClick={() => joker('hint')}>Souffle-moi</button><button className="dark" disabled={!g.jokers || g.mute} onClick={() => joker('mute')}>Fais taire Gino</button></div></div>}
     {panel === 'retort' && <div className="help"><b>Dis en italien :</b>{retorts.length ? <ul>{retorts.filter(r => !g.used.includes(r.it)).map(r => <li key={r.it}>{r.fr}</li>)}</ul> : <p>Tu n'as pas encore de repartie. Termine un « Piège de Gino » pour en gagner une.</p>}</div>}
     {!g.end && <div className="foot"><div className="row"><button className="alt" aria-expanded={panel === 'lara'} onClick={() => setPanel(panel === 'lara' ? '' : 'lara')}>Joker Lara ({g.jokers})</button><button className="alt" aria-expanded={panel === 'retort'} onClick={() => setPanel(panel === 'retort' ? '' : 'retort')}>Répliquer</button></div>
-      <Answer c={c} ask={busy ? undefined : fresh.map(l => ({ text: l.text, lang: l.lang, who: l.who as 'lara' | 'gino' }))} askKey={busy ? -1 : g.log.length} onAnswer={send} disabled={busy || stuck} placeholder="Réponds en italien" focus={false} /></div>}
+      <Answer c={c} ask={busy ? undefined : fresh.map(l => ({ text: l.say ?? l.text, lang: l.lang, who: l.who as 'lara' | 'gino' }))} askKey={busy ? -1 : g.log.length} onAnswer={send} disabled={busy || stuck} placeholder="Réponds en italien" focus={false} /></div>}
   </div>;
 };

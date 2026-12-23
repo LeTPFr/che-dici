@@ -6,6 +6,12 @@ import { addShame, day, due, fresh, grade, learn, merge, parse, streak, xp } fro
 import { nickname, roast } from '../src/lib/roast';
 import { judge, norm, phon, shuffle, spell } from '../src/lib/text';
 
+import voices from '../src/content/voices.json';
+import { allLines } from '../src/lib/lines';
+import { voiceId } from '../src/lib/voiceId';
+import { ginoSays } from '../src/lib/roast';
+import { existsSync } from 'node:fs';
+
 const burro = { it: 'il burro', fr: 'le beurre' };
 
 describe('juger une réponse', () => {
@@ -103,5 +109,17 @@ describe('progression', () => {
     expect(xp(p)).toBe(120); expect(streak(p, now)).toBe(3); expect(p.scenes.bar).toBe(2); expect(p.shame[0].said).toBe('la conta'); expect(p.insults).toHaveLength(1);
     expect(parse(JSON.parse(JSON.stringify(p)))).toEqual(p);
     expect(() => parse({ foo: 1 })).toThrow();
+  });
+});
+
+describe('voix', () => {
+  it('chaque réplique fixe est enregistrée (sinon : tools/voix.py)', () => {
+    const missing = allLines().filter(l => !(voices as string[]).includes(voiceId(l)) || !existsSync(`public/voix/${voiceId(l)}.mp3`));
+    expect(missing).toEqual([]);
+  });
+  it('les vannes dites viennent toutes du stock enregistré', () => {
+    const known = new Set(allLines().map(voiceId));
+    for (const said of ['', 'beurro', 'beurre', 'gracias', 'vorrei un croissanto', 'per', 'xyz'])
+      for (let k = 0; k < 12; k++) for (const l of ginoSays(roast(said, burro, 1))) expect(known.has(voiceId(l)), l.text).toBe(true);
   });
 });

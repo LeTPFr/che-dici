@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import type { Item, Unit } from '../content/units';
 import { LESSONS, makeLesson, type Exercise } from '../lib/lesson';
-import { GRUDGING, LARA_HELP, LARA_OK, roast, type Roast } from '../lib/roast';
+import { askLara, ginoSays, GRUDGING, LARA_HELP, LARA_OK, NOT_TRAPPED, roast, TRAP_ASK, TRAPPED, WRONG_FORM, WRONG_MEANING, type Roast } from '../lib/roast';
 import { canListen, canSpeak } from '../lib/speech';
 import { judge, norm, phon, pick, shuffle, type Verdict } from '../lib/text';
 import type { Ctx } from './App';
-import { Answer, Bubble, Patience, Repeat, Top } from './parts';
+import { Answer, Bubble, Patience, Repeat, Speak, Top } from './parts';
 
 interface Result { verdict: Verdict; said: string; answer: string; note: string; gino?: Roast; lara: Roast; target: Item }
 
@@ -56,7 +56,7 @@ export const Lesson = ({ c, unit, n }: { c: Ctx; unit: Unit; n: number }) => {
       if (ex.kind !== 'trap') c.miss(ex.kind === 'type' || ex.kind === 'speak' ? said : '', target, gino?.fr ?? '');
     }
     if (!good && target.it && canListen) return; // Repeat enchaîne la vanne, puis fait répéter.
-    if (gino && pat > 0) c.voice([{ text: gino.it, lang: 'it', who: 'gino' }, { text: gino.fr, lang: 'fr', who: 'gino' }]);
+    if (gino && pat > 0) c.voice(ginoSays(gino));
     else c.voice([{ text: target.it, lang: 'it', who: 'lara' }]);
   };
   const next = () => {
@@ -97,7 +97,7 @@ export const Lesson = ({ c, unit, n }: { c: Ctx; unit: Unit; n: number }) => {
           onClick={() => {
             if (o === right) return finish('ok', o, ex.item);
             // « wrong » en français : la vanne porte sur la confusion de sens.
-            finish('wrong', o, ex.item, '', ex.dir === 'fr' ? { it: 'Ma ci senti?!', fr: `« ${ex.item.it} », ça veut dire « ${ex.item.fr} ». Pas « ${o} ». T'as eu ton diplôme dans un œuf en chocolat ?` } : undefined);
+            finish('wrong', o, ex.item, '', ex.dir === 'fr' ? { ...WRONG_MEANING, fr: `« ${ex.item.it} », ça veut dire « ${ex.item.fr} ». Pas « ${o} ». ${WRONG_MEANING.say}` } : undefined);
           }}>{o}</button>)}</div></>;
       break;
     }
@@ -106,24 +106,25 @@ export const Lesson = ({ c, unit, n }: { c: Ctx; unit: Unit; n: number }) => {
       break;
     case 'type': case 'speak':
       body = <><p>{ex.kind === 'speak' && !typed ? 'Dis-le en italien, à voix haute :' : 'En italien, ça donne quoi ?'}</p><h2 className="ask">{ex.item.fr}</h2>
-        {!reveal && <><Answer key={i} c={c} target={ex.item} ask={ex.kind === 'speak' ? [{ text: `Comment on dit : ${ex.item.fr}`, lang: 'fr', who: 'lara' }] : undefined} onAnswer={s => finish(judge(s, ex.item), s, ex.item, judge(s, ex.item) === 'close' ? 'Compris, mais la version exacte est ci-dessous.' : '')} />
+        {!reveal && <><Answer key={i} c={c} target={ex.item} ask={ex.kind === 'speak' ? [askLara(ex.item.fr)] : undefined} onAnswer={s => finish(judge(s, ex.item), s, ex.item, judge(s, ex.item) === 'close' ? 'Compris, mais la version exacte est ci-dessous.' : '')} />
           <button className="quiet" onClick={() => finish('wrong', '', ex.item)}>Je ne sais pas</button></>}</>;
       break;
     case 'fill': {
       const full = ex.fill.text.replace('___', ex.fill.answer);
       body = <><p>{ex.fill.fr}</p><h2 className="ask" lang="it">{reveal ? full : ex.fill.text}</h2>
         <div className="opts" lang="it">{ex.options.map(o => <button key={o} disabled={reveal} className={reveal ? (o === ex.fill.answer ? 'ok' : o === res.said ? 'ko' : '') : ''}
-          onClick={() => finish(o === ex.fill.answer ? 'ok' : 'wrong', o, { it: full, fr: ex.fill.fr }, '', o === ex.fill.answer ? undefined : { it: 'La grammatica, questa sconosciuta!', fr: `« ${ex.fill.text.replace('___', o)} » ? Mon perroquet conjugue mieux, et il est mort. C'est « ${ex.fill.answer} » !` })}>{o}</button>)}</div></>;
+          onClick={() => finish(o === ex.fill.answer ? 'ok' : 'wrong', o, { it: full, fr: ex.fill.fr }, '', o === ex.fill.answer ? undefined : { ...WRONG_FORM, fr: `« ${ex.fill.text.replace('___', o)} » ? ${WRONG_FORM.say} C'est « ${ex.fill.answer} » !` })}>{o}</button>)}</div></>;
       break;
     }
     case 'match':
       body = <><p>Touche un mot italien, puis sa traduction.</p><Match key={i} items={ex.items} onDone={m => finish('ok', '', { it: ex.items.at(-1)!.it, fr: '' }, m ? `${m} essai${m > 1 ? 's' : ''} raté${m > 1 ? 's' : ''}, Gino a tout vu.` : '')} /></>;
       break;
     case 'trap':
-      body = <><p>Gino a sa petite théorie. Vérité ou piège ?</p><Bubble who="gino" mood={4} line={{ it: 'Ascoltami bene.', fr: ex.trap.claim }} />
+      body = <><p>Gino a sa petite théorie. Vérité ou piège ?</p><Bubble who="gino" mood={4} line={{ it: TRAP_ASK, fr: ex.trap.claim }} />
+        <Speak key={i} c={c} lines={[{ text: TRAP_ASK, lang: 'it', who: 'gino' }, { text: ex.trap.claim, lang: 'fr', who: 'gino' }]} />
         {!reveal && <div className="row">{[true, false].map(t => <button key={String(t)} className={t ? 'alt' : 'go'} onClick={() => {
           const good = t === ex.trap.truth;
-          finish(good ? 'ok' : 'wrong', '', { it: '', fr: '' }, ex.trap.why, good ? undefined : ex.trap.truth ? { it: 'Per una volta che dico la verità!', fr: "Pour une fois que je dis vrai, tu me crois pas ?" } : { it: 'Ci sei cascato in pieno!', fr: "Tu gobes tout ! J'ai aussi un Colisée à vendre, si ça t'intéresse." });
+          finish(good ? 'ok' : 'wrong', '', { it: '', fr: '' }, ex.trap.why, good ? undefined : ex.trap.truth ? NOT_TRAPPED : TRAPPED);
         }}>{t ? "C'est vrai" : "C'est un piège"}</button>)}</div>}</>;
   }
   return <><Top title={title} onBack={c.home} /><div className="bar" role="progressbar" aria-valuenow={i} aria-valuemax={queue.length} aria-label="Avancement"><i style={{ width: `${(i / queue.length) * 100}%` }} /></div>
@@ -136,7 +137,7 @@ export const Lesson = ({ c, unit, n }: { c: Ctx; unit: Unit; n: number }) => {
         {res.gino && <Bubble who="gino" mood={res.verdict === 'wrong' ? Math.min(pat, 3) : 5} line={res.gino} />}
         {(!res.gino || res.verdict === 'wrong') && <Bubble who="lara" line={res.lara} />}
         {res.verdict === 'wrong' && res.answer && canListen && <Repeat key={i} c={c} item={res.target} onDone={next}
-          intro={res.gino ? [{ text: res.gino.it, lang: 'it', who: 'gino' }, { text: res.gino.fr, lang: 'fr', who: 'gino' }] : []} />}
+          intro={res.gino ? ginoSays(res.gino) : []} />}
         <button className="go wide" autoFocus onClick={next}>Continuer</button></section>}
     </main></>;
 };

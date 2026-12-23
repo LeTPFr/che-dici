@@ -41,3 +41,7 @@ Le modèle par défaut, Claude Opus 5.6, impose une conservation des données de
 | `src/lib/roast.ts` | Les vannes de Gino hors ligne |
 | `supabase/functions/gino/prompt.ts` | La personnalité de Gino et Lara pour Claude |
 | `supabase/migrations/` | Tables et règles d'accès |
+
+## Les voix
+
+Les répliques fixes de Lara et Gino sont enregistrées dans `public/voix/` avec [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), une voix neuronale libre (Apache 2.0). Après avoir ajouté ou modifié un texte, relance `python tools/voix.py DOSSIER_DU_MODELE` (mode d'emploi en tête du fichier) : seules les nouvelles répliques sont générées, et un test signale celles qui manquent. Ce que Claude improvise dans les missions passe encore par la voix du navigateur.

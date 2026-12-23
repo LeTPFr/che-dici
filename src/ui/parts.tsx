@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { canListen, doneTalking, listen, measureMic, stopListening, type Say } from '../lib/speech';
-import { LARA_OK, roast, type Roast } from '../lib/roast';
+import { ginoSays, LARA_OK, roast, type Roast } from '../lib/roast';
 import { judge, pick, typo } from '../lib/text';
 import type { Ctx } from './App';
 import { Face } from './art';
@@ -58,7 +58,7 @@ export const Repeat = ({ c, item, intro = [], onDone }: { c: Ctx; item: Target; 
       tries.current++;
       const line = roast(said, item, ctx.current.prefs.troll);
       setReact({ who: 'gino', line }); setMsg(`Entendu : « ${said} »`);
-      await ctx.current.voice([{ text: line.it, lang: 'it', who: 'gino' }, { text: line.fr, lang: 'fr', who: 'gino' }]);
+      await ctx.current.voice(ginoSays(line));
       if (!alive()) return;
       if (tries.current >= 3) return setMsg("On la refera plus tard, celle-là. Passe à la suite, ou retente si tu veux.");
       await prompt([], 0.6);
@@ -160,3 +160,6 @@ export const MicTest = () => {
     {step === 'level' && <div className="bar"><i style={{ width: `${level * 100}%`, transition: 'none' }} /></div>}
     <div aria-live="polite">{out.map(x => <p key={x}>{typo(x)}</p>)}</div></div>;
 };
+
+/** Dit une réplique une fois, à l'affichage. */
+export const Speak = ({ c, lines }: { c: Ctx; lines: Say[] }) => { useEffect(() => { void c.voice(lines); }, []); return null; };

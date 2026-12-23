@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { UNITS, type Item } from '../content/units';
 import { askGino, type RoastReply } from '../lib/cloud';
-import { GRUDGING, LARA_HELP, roast, type Roast } from '../lib/roast';
+import { askGinoWord, ginoSays, GRUDGING, LARA_HELP, roast, type Roast } from '../lib/roast';
 import { canListen } from '../lib/speech';
 import { judge, pick, shuffle } from '../lib/text';
 import type { Ctx } from './App';
@@ -37,7 +37,7 @@ export const Dice = ({ c }: { c: Ctx }) => {
     c.miss(said, word, g.fr);
     if (turn.current !== id) return;
     setRes({ ok, said, gino: g });
-    c.voice([{ text: g.it, lang: 'it', who: 'gino' }, { text: g.fr, lang: 'fr', who: 'gino' }]);
+    c.voice([...ginoSays(g), { text: word.it, lang: 'it', who: 'lara' }]);
   }, [word, c]);
 
   useEffect(() => {
@@ -67,7 +67,7 @@ export const Dice = ({ c }: { c: Ctx }) => {
   return <><Top title={`Come si dice? ${i + 1}/${words.length}`} onBack={c.home}><span>{score} pt{score > 1 ? 's' : ''}</span></Top>
     <div className="bar timer"><i style={{ width: `${(left / SECONDS) * 100}%` }} /></div>
     <main className="wrap ex"><div className="card"><p>Comment on dit</p><h2>{word.fr}</h2><p>en italien ?</p></div>
-      {!res ? <Answer key={i} c={c} ask={[{ text: `${word.fr.replace(/\(.*?\)/g, '')}, en italien ?`, lang: 'fr', who: 'gino' }]} target={word} onAnswer={answer} onListening={setHold} />
+      {!res ? <Answer key={i} c={c} ask={[askGinoWord(word.fr)]} target={word} onAnswer={answer} onListening={setHold} />
         : <section className="result" aria-live="polite">
           {res.said && <p className="sm">{res.ok ? 'Bien reçu' : 'Gino a entendu'} : « {res.said} »</p>}
           {!res.ok && <p className="fix"><b lang="it">{word.it}</b></p>}
